@@ -131,51 +131,55 @@ MedEquipAI solves this in **four layers**:
 ---
 
 ## 5. System Architecture
-     ┌──────────────────────────────────────────────────────┐
-     │                 USER BROWSER / DEVICE                │
-     │     https://medequipai.vercel.app  (React + Vite)     │
-     └───────────────┬──────────────────────────────────────┘
-                     │ HTTPS (REST/JSON + JWT Bearer)
-                     ▼
-     ┌──────────────────────────────────────────────────────┐
-     │                VERCEL EDGE (CDN)                     │
-     │  Serves static frontend; proxies /api/* → backend    │
-     └───────────────┬──────────────────────────────────────┘
-                     │ /api/*
-                     ▼
-     ┌──────────────────────────────────────────────────────┐
-     │   BACKEND SERVERLESS (Vercel Functions · Express 5)   │
-     │                                                       │
-     │  ┌─────────┐  ┌───────────┐  ┌────────────────────┐  │
-     │  │ CORS MW │  │ Auth MW   │  │  ensureDB MW       │  │
-     │  │ JWT     │  │ RBAC guard│  │  (cached Mongo)    │  │
-     │  └────┬────┘  └─────┬─────┘  └────────┬───────────┘  │
-     │       │             │                  │              │
-     │  ┌────▼─────┬───────▼──────┬───────────▼──────────┐  │
-     │  │authRoutes│equipmentRoutes│maint/breakdownRoutes│  │
-     │  │aiRoutes  │dashboardRoutes│                      │  │
-     │  └────┬─────┴───────┬──────┴───────────┬──────────┘  │
-     │       │             │                  │              │
-     │       └─────────────┴────────┬─────────┘              │
-     │                              │                        │
-     │                   ┌──────────▼──────────┐             │
-     │                   │   Services Layer    │             │
-     │                   │ equipmentService    │             │
-     │                   │ maintenanceService  │             │
-     │                   │ breakdownService    │             │
-     │                   │ riskService (5-fac) │             │
-     │                   │ aiService → Groq LLM│             │
-     │                   │ dashboardService    │             │
-     │                   └──────────┬──────────┘             │
-     └──────────────────────────────┼────────────────────────┘
-                                    │ Mongoose 9 ODM
-                                    ▼
-             ┌───────────────────────────────────────┐
-             │        MONGODB ATLAS CLOUD            │
-             │    Cluster0 / MedEquipAI DB           │
-             │  users  equipment  maintenances       │
-             │  breakdowns                           │
-             └───────────────────────────────────────┘
+
+```
+         ┌──────────────────────────────────────────────────────┐
+         │                 USER BROWSER / DEVICE                │
+         │     https://medequipai.vercel.app  (React + Vite)     │
+         └───────────────┬──────────────────────────────────────┘
+                         │ HTTPS (REST/JSON + JWT Bearer)
+                         ▼
+         ┌──────────────────────────────────────────────────────┐
+         │                VERCEL EDGE (CDN)                     │
+         │  Serves static frontend; proxies /api/* → backend    │
+         └───────────────┬──────────────────────────────────────┘
+                         │ /api/*
+                         ▼
+         ┌──────────────────────────────────────────────────────┐
+         │   BACKEND SERVERLESS (Vercel Functions · Express 5)   │
+         │                                                       │
+         │  ┌─────────┐  ┌───────────┐  ┌────────────────────┐  │
+         │  │ CORS MW │  │ Auth MW   │  │  ensureDB MW       │  │
+         │  │ JWT     │  │ RBAC guard│  │  (cached Mongo)    │  │
+         │  └────┬────┘  └─────┬─────┘  └────────┬───────────┘  │
+         │       │             │                  │              │
+         │  ┌────▼─────┬───────▼──────┬───────────▼──────────┐  │
+         │  │authRoutes│equipmentRoutes│maint/breakdownRoutes│  │
+         │  │aiRoutes  │dashboardRoutes│                      │  │
+         │  └────┬─────┴───────┬──────┴───────────┬──────────┘  │
+         │       │             │                  │              │
+         │       └─────────────┴────────┬─────────┘              │
+         │                              │                        │
+         │                   ┌──────────▼──────────┐             │
+         │                   │   Services Layer    │             │
+         │                   │ equipmentService    │             │
+         │                   │ maintenanceService  │             │
+         │                   │ breakdownService    │             │
+         │                   │ riskService (5-fac) │             │
+         │                   │ aiService → Groq LLM│             │
+         │                   │ dashboardService    │             │
+         │                   └──────────┬──────────┘             │
+         └──────────────────────────────┼────────────────────────┘
+                                        │ Mongoose 9 ODM
+                                        ▼
+                 ┌───────────────────────────────────────┐
+                 │        MONGODB ATLAS CLOUD            │
+                 │    Cluster0 / MedEquipAI DB           │
+                 │  users  equipment  maintenances       │
+                 │  breakdowns                           │
+                 └───────────────────────────────────────┘
+```
+
 **Key patterns:**
 - **3-tier architecture** (Client → Express API → MongoDB Atlas)
 - **Service layer pattern** (thin controllers, business logic in `/services`)
@@ -205,208 +209,16 @@ Seed script (`backend/seed/seed.js`) creates 3 users + 20 equipment + 30 mainten
 | `sarah@medequipai.com` | `engineer123` | SERVICE_ENGINEER | Sarah Johnson |
 | `mike@medequipai.com` | `engineer123` | SERVICE_ENGINEER | Mike Chen |
 
-Run seed:
+Run seed (from `backend/` folder):
+
 ```bash
+cd backend
 npm run seed
 ```
+
 ---
 
 ## 8. Core Features (Module-Wise)
-### 🔐 Auth (`/auth`)
-| Method | Path | Description |
-|---|---|---|
-| POST | `/auth/login` | Login → `{ token, user }` |
-| GET | `/auth/me` | Rehydrate current user |
-
-### 🏥 Equipment (`/equipment`)
-| Method | Path | Description | Guard |
-|---|---|---|---|
-| GET | `/equipment` | List all + risk scores | protect |
-| GET | `/equipment/:id` | Detail (by _id OR equipmentId) | protect |
-| POST | `/equipment` | Create | protect + restrictTo(ADMIN) |
-| PUT | `/equipment/:id` | Update | protect + restrictTo(ADMIN) |
-| DELETE | `/equipment/:id` | Delete | protect + restrictTo(ADMIN) |
-
-### 🔧 Maintenance (`/maintenance`)
-| Method | Path |
-|---|---|
-| GET | `/maintenance` · GET `/maintenance/:id` · POST · PUT · DELETE |
-
-### ⚠️ Breakdowns (`/breakdowns`)
-| Method | Path |
-|---|---|
-| GET | `/breakdowns` · GET `/breakdowns/:id` · POST · PUT · DELETE |
-
-### 📊 Dashboard
-| Method | Path | Description |
-|---|---|---|
-| GET | `/dashboard` | Stats + risk distribution + recent activity |
-
-### 🤖 AI
-| Method | Path | Description |
-|---|---|---|
-| POST | `/ai/analyze/:equipmentId` | One-click analysis report |
-| POST | `/ai/chat` | Chat (context: equipment + history) |
-
-### 🩺 Liveness
-| Method | Path | Description |
-|---|---|---|
-| GET | `/health` | `{ success, message, timestamp }` |
-
-**Uniform envelope** (`utils/response.js`):
-```json
----
-
-## 12. Risk Scoring Engine — 5-Factor Model
-
-Implemented in `backend/src/services/riskService.js`. Sum of factors, capped at 100.
-
-| # | Factor | Weights | Source |
-|---|---|---|---|
-| 1 | **Criticality** | HIGH=30, MEDIUM=20, LOW=10 pts | `equipment.criticality` |
-| 2 | **Breakdowns (last 6 mo)** | ≥3=30 · 2=20 · 1=10 · 0=0 pts | `breakdowns` count query |
-| 3 | **Overdue Maintenance** | Yes=20 · No=0 pts | OVERDUE/SCHED/IN_PROG + past today count |
-| 4 | **Age (> 5 yrs)** | >5=10 · ≤5=0 pts | Derived from purchaseDate |
-| 5 | **Due Soon (≤ 7 days)** | Yes=10 · No=0 pts | SCHEDULED + within next 7 days |
-| | **MAX** | **100 pts** | |
-
-### Risk Levels
-
-| Score | Level | Color |
-|---|---|---|
-| **0 – 30** | 🟢 LOW | Green |
-| **31 – 60** | 🟡 MEDIUM | Yellow |
-| **61 – 80** | 🟠 HIGH | Orange |
-| **81 – 100** | 🔴 CRITICAL | Red |
-
-Returns per-equipment: `score`, `level`, `factors[]` (explainable per-factor breakdown), `age`, `recentBreakdowns` count.
-
----
-
-## 13. Project Structure
-
----
-
-## 14. Key Implementation Details
-
-### Serverless MongoDB Connection Pattern
-Cached-promise singleton (`db.js`) + `ensureDB` middleware mounted BEFORE every route. This guarantees:
-1. Only 1 actual `mongoose.connect()` per cold-start
-2. Every request **awaits** the connection before running queries
-3. `bufferCommands: false` → fail fast instead of 10s buffering timeouts
-4. Warm invocations reuse the same native driver connection instantly
-
-### JWT Flow
-1. Login → bcrypt compare → sign JWT (userId payload) → return `{token, user}`
-2. Frontend stores in `localStorage`
-3. Axios request interceptor injects `Authorization: Bearer <token>`
-4. `protect` middleware verifies JWT → finds User → attaches `req.user`
-5. Response interceptor catches 401 → wipes storage → redirects `/login`
-
-### Uniform Error Handling
-`errorHandler` middleware maps:
-- CastError → 404 Resource not found
-- Code 11000 → 400 Duplicate field value
-- ValidationError → 400 Validation failed (per-field dict)
-- JsonWebTokenError / TokenExpiredError → 401 Invalid/expired token
-
-### Tailwind v4 Corporate Design System
-- Slate-50 bg + rounded-xl/2xl containers + soft shadows (`shadow-sm` / `shadow-xl`)
-- Accessible color contrast on risk badges
-- Fully mobile-responsive (grids collapse 1-col below `lg`)
-- Gradient accents (purple→indigo→blue on AI Copilot hero) only where appropriate
-- Custom 8px scrollbar (rounded thumbs, hover state transition)
-- Micro-animations: `fadeIn`, `slideUp`, `slideInRight`, bounce typing dots
-
-### Dev Proxy (CORS Avoidance)
-`vite.config.js`:
-```jsDev server (5173) forwards `/api` → backend (5000). **Zero CORS issues locally.**
-
----
-
-## 15. Local Setup Guide
-
-### Prerequisites
-- Node.js ≥ 18 (20 LTS recommended)
-- npm ≥ 9
-- MongoDB Atlas cluster (or local MongoDB)
-
-```bash
----
-
-## 16. Deployment & Infrastructure
-
-### Backend — Vercel Serverless
-```bash**In Vercel Dashboard → Settings → Environment Variables**, set:
-- `MONGO_URI`
-- `JWT_SECRET`
-- `GROQ_API_KEY`
-
-**In MongoDB Atlas → Network Access**, add **`0.0.0.0/0`** (Vercel serverless uses dynamic IPs — cannot whitelist individually).
-
-### Frontend — Vercel
-```bash
----
-
-## 17. Screenshots Overview
-
-*(Populate with PNGs before final submission. Recommended order:)*
-
-1. **Login Screen** — Clean branded card
-2. **Dashboard** — Stat cards row + risk donut + recent activity
-3. **Equipment List** — Cards or table with risk badges color-coded, CRITICAL first
-4. **Equipment Detail** — Full profile + circular risk gauge + history
-5. **⭐ AI Copilot (main showcase)** — Gradient hero, risk-grouped equipment dropdown, risk gauge, equipment profile, Analyze button, AI Analysis output, chat window with chips
-6. **Maintenance Table** — Status, engineer, overdue red pill
-7. **Breakdowns Table** — Severity, status workflow, root cause
-8. **Mobile viewport** screenshot of Dashboard (proves mobile responsiveness)
-
----
-
-## 18. Security & Best Practices
-
-| ✅ Practice | Implementation |
-|---|---|
-| Password hashing | bcryptjs cost=12 pre-save hook |
-| JWT auth | 7-day expiry · HS256 · Bearer header |
-| Transport security | All production endpoints HTTPS |
-| RBAC | `protect` + `restrictTo` on every protected route |
-| CORS | Dynamic origin allow-list + credentials mode + explicit headers + OPTIONS 204 |
-| Input validation | Mongoose schema-level (unique, enums, regex, required, lengths) |
-| No stack traces leaked | `errorResponse` envelope + classified handler |
-| No injection | Mongoose parameterized queries everywhere |
-| Secrets hygiene | `.env` gitignored · Vercel env vars in prod |
-| Stale-token UX fix | 401 response interceptor auto-logout + redirect |
-
----
-
-## 19. Future Scope
-
-1. **🔔 Real-time notifications** — Email/SMS/WebSocket alerts for CRITICAL status changes / overdue
-2. **📱 React Native app** — QR-code scan → equipment profile + quick field updates
-3. **🧠 LLM fine-tuning** — Train on hospital vendor service manuals for better root-cause accuracy
-4. **📈 ML time-to-failure model** — Gradient-boosted classifier on maintenance/breakdown time-series
-5. **👥 Multi-tenant SaaS mode** — Add `organizationId` FK to every collection
-6. **📂 PDF work-order export** — One-click technician PDF from AI analysis
-7. **📊 CSV / Excel bulk import** for legacy equipment spreadsheets
-8. **🪵 Full audit trail** — Every edit, status change, login logged for compliance
-9. **🖼 Vision LLM** — Snap fault photo → AI diagnosis
-
----
-
-## 20. Conclusion
-
-MedEquipAI successfully transforms hospital equipment management from a **reactive, spreadsheet-based process** into a **proactive, AI-assisted, risk-prioritized workflow**.
-
-With its **5-factor risk scoring engine** and **LLM-powered Copilot**, the platform gives administrators one-click answers to the most important O.R. / I.C.U. question: *"Which equipment should I maintain this week to keep patients safe?"*
-
-Deployed end-to-end on modern serverless infrastructure (Vercel + MongoDB Atlas + Groq), it scales instantly with zero server management overhead and cost-efficient pay-per-use pricing.
-
-The React 19 + Tailwind CSS v4 frontend is clean, corporate-professional, fully mobile-responsive, and delights users with the AI Copilot experience.
-
----
-
-*© MedEquipAI — Project Showcase Document*
 
 ### 8.1 Authentication
 - Email / password login with bcrypt comparison (cost 12 salt)
@@ -479,6 +291,7 @@ Chat features: markdown rendering, typing dots, full history passed as context f
 ## 10. Database Schema (MongoDB)
 
 ### `users` Collection
+
 | Field | Type | Notes |
 |---|---|---|
 | `_id` | ObjectId | Auto |
@@ -489,6 +302,7 @@ Chat features: markdown rendering, typing dots, full history passed as context f
 | `timestamps` | auto | createdAt, updatedAt |
 
 ### `equipment` Collection (20 seeded)
+
 | Field | Type | Notes |
 |---|---|---|
 | `_id` | ObjectId | Auto |
@@ -508,6 +322,7 @@ Chat features: markdown rendering, typing dots, full history passed as context f
 | **Virtual fields** | — | `riskScore`, `riskLevel`, `riskFactors` (5-factor runtime) |
 
 ### `maintenance` Collection (30 seeded)
+
 | Field | Type |
 |---|---|
 | `equipment` | ObjectId → Equipment |
@@ -519,6 +334,7 @@ Chat features: markdown rendering, typing dots, full history passed as context f
 | `notes` | String (service notes) |
 
 ### `breakdowns` Collection (15 seeded)
+
 | Field | Type |
 |---|---|
 | `equipment` | ObjectId → Equipment |
@@ -534,3 +350,309 @@ Chat features: markdown rendering, typing dots, full history passed as context f
 ## 11. REST API Endpoints
 
 All prefixed with `/api`. All except `/auth/login` & `/health` require:
+
+```
+Authorization: Bearer <JWT>
+```
+
+### 🔐 Auth (`/auth`)
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/auth/login` | Login → `{ token, user }` |
+| GET | `/auth/me` | Rehydrate current user |
+
+### 🏥 Equipment (`/equipment`)
+
+| Method | Path | Description | Guard |
+|---|---|---|---|
+| GET | `/equipment` | List all + risk scores | protect |
+| GET | `/equipment/:id` | Detail (by _id OR equipmentId) | protect |
+| POST | `/equipment` | Create | protect + restrictTo(ADMIN) |
+| PUT | `/equipment/:id` | Update | protect + restrictTo(ADMIN) |
+| DELETE | `/equipment/:id` | Delete | protect + restrictTo(ADMIN) |
+
+### 🔧 Maintenance (`/maintenance`)
+
+| Method | Path |
+|---|---|
+| GET | `/maintenance` · GET `/maintenance/:id` · POST · PUT · DELETE |
+
+### ⚠️ Breakdowns (`/breakdowns`)
+
+| Method | Path |
+|---|---|
+| GET | `/breakdowns` · GET `/breakdowns/:id` · POST · PUT · DELETE |
+
+### 📊 Dashboard
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/dashboard` | Stats + risk distribution + recent activity |
+
+### 🤖 AI
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/ai/analyze/:equipmentId` | One-click analysis report |
+| POST | `/ai/chat` | Chat (context: equipment + history) |
+
+### 🩺 Liveness
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/health` | `{ success, message, timestamp }` |
+
+**Uniform response envelope** (`backend/src/utils/response.js`):
+
+```json
+{
+  "success": true,
+  "message": "Action description",
+  "data": { /* result payload */ }
+}
+```
+
+---
+
+## 12. Risk Scoring Engine — 5-Factor Model
+
+Implemented in `backend/src/services/riskService.js`. Sum of factors, capped at 100.
+
+| # | Factor | Weights | Source |
+|---|---|---|---|
+| 1 | **Criticality** | HIGH=30, MEDIUM=20, LOW=10 pts | `equipment.criticality` |
+| 2 | **Breakdowns (last 6 mo)** | ≥3=30 · 2=20 · 1=10 · 0=0 pts | `breakdowns` count query |
+| 3 | **Overdue Maintenance** | Yes=20 · No=0 pts | OVERDUE / SCHED / IN_PROG + past today count |
+| 4 | **Age (> 5 yrs)** | >5=10 · ≤5=0 pts | Derived from purchaseDate |
+| 5 | **Due Soon (≤ 7 days)** | Yes=10 · No=0 pts | SCHEDULED + within next 7 days |
+|   | **MAX** | **100 pts** | |
+
+### Risk Levels
+
+| Score | Level | Color |
+|---|---|---|
+| **0 – 30** | 🟢 LOW | Green |
+| **31 – 60** | 🟡 MEDIUM | Yellow |
+| **61 – 80** | 🟠 HIGH | Orange |
+| **81 – 100** | 🔴 CRITICAL | Red |
+
+Returns per-equipment: `score`, `level`, `factors[]` (explainable per-factor breakdown), `age`, `recentBreakdowns` count.
+
+---
+
+## 13. Project Structure
+
+```
+MedEquipAI/
+├── backend/
+│   ├── api/
+│   │   └── index.js                 # Vercel serverless entry (no app.listen)
+│   ├── seed/
+│   │   └── seed.js                  # 3 users + 20 equip + 30 maint + 15 breakdowns
+│   ├── src/
+│   │   ├── config/
+│   │   │   ├── config.js            # Env → config map
+│   │   │   └── db.js                # connectDB (cached promise) + ensureDB MW
+│   │   ├── controllers/             # Thin: req → service → res
+│   │   ├── middleware/
+│   │   │   ├── authMiddleware.js    # protect() + restrictTo()
+│   │   │   └── errorMiddleware.js   # notFound + classifying errorHandler
+│   │   ├── models/                  # 4 Mongoose schemas
+│   │   ├── routes/                  # 6 route files
+│   │   ├── services/                # Business logic layer (6 files)
+│   │   ├── utils/
+│   │   │   ├── jwt.js               # sign + verify
+│   │   │   └── response.js          # successResponse / errorResponse
+│   │   ├── app.js                   # Express app + middleware ordering
+│   │   └── server.js                # Local-dev: app.listen(PORT)
+│   ├── .env
+│   ├── vercel.json                  # rewrites /* → ./api/index.js
+│   └── package.json                 # scripts: start / dev / seed
+│
+└── frontend/
+    ├── public/
+    └── src/
+        ├── components/              # ai / breakdown / common / dashboard / equipment / layout / maintenance
+        ├── context/
+        │   └── AuthContext.jsx      # Global auth + login/logout
+        ├── pages/                   # Login, Dashboard, AICopilot, Maintenance, Breakdowns, equipment/*
+        ├── routes/
+        │   ├── AppRoutes.jsx
+        │   └── ProtectedRoute.jsx   # Redirect to /login if no JWT
+        ├── services/                # Axios api.js + 5 services
+        ├── utils/                   # constants.js · formatters.js · risk.js
+        ├── App.jsx
+        └── main.jsx
+```
+
+---
+
+## 14. Key Implementation Details
+
+### Serverless MongoDB Connection Pattern
+Cached-promise singleton (`db.js`) + `ensureDB` middleware mounted BEFORE every route. This guarantees:
+1. Only 1 actual `mongoose.connect()` per cold-start
+2. Every request **awaits** the connection before running queries
+3. `bufferCommands: false` → fail fast instead of 10s buffering timeouts
+4. Warm invocations reuse the same native driver connection instantly
+
+### JWT Flow
+1. Login → bcrypt compare → sign JWT (userId payload) → return `{token, user}`
+2. Frontend stores token in `localStorage`
+3. Axios request interceptor injects `Authorization: Bearer <token>`
+4. `protect` middleware verifies JWT → finds User → attaches `req.user`
+5. Response interceptor catches 401 → wipes storage → redirects `/login`
+
+### Uniform Error Handling
+`errorHandler` middleware classifies and normalizes errors:
+- `CastError` → 404 Resource not found
+- Error code `11000` → 400 Duplicate field value
+- `ValidationError` → 400 Validation failed (per-field dict)
+- `JsonWebTokenError` / `TokenExpiredError` → 401 Invalid/expired token
+
+### Tailwind v4 Corporate Design System
+- Slate-50 background + rounded-xl/2xl containers + soft shadows (`shadow-sm` / `shadow-xl`)
+- Accessible color contrast on risk badges
+- Fully mobile-responsive (grids collapse to 1 column below the `lg` breakpoint)
+- Gradient accents (purple → indigo → blue on AI Copilot hero) used sparingly
+- Custom 8px scrollbar (rounded thumbs, hover-state color transition)
+- Micro-animations: `fadeIn`, `slideUp`, `slideInRight`, bounce typing dots
+
+### Dev Proxy (CORS Avoidance)
+In `frontend/vite.config.js`:
+
+```js
+server: {
+  proxy: {
+    '/api': { target: 'http://localhost:5000', changeOrigin: true }
+  }
+}
+```
+
+Dev server (port 5173) forwards `/api` → backend (port 5000). **Zero CORS issues locally.**
+
+---
+
+## 15. Local Setup Guide
+
+### Prerequisites
+- Node.js ≥ 18 (LTS 20+ recommended)
+- npm ≥ 9
+- MongoDB Atlas cluster (or local MongoDB)
+
+```bash
+# 1. Clone repo
+git clone <repo-url> MedEquipAI && cd MedEquipAI
+
+# 2. Setup Backend
+cd backend
+npm install
+# Create backend/.env with:
+#   PORT=5000
+#   MONGO_URI=mongodb+srv://...
+#   JWT_SECRET=...
+#   GROQ_API_KEY=...
+npm run seed          # Populate DB with test data
+npm run dev           # Server: http://localhost:5000/api/health
+
+# 3. Setup Frontend (new terminal)
+cd ../frontend
+npm install
+npm run dev           # App: http://localhost:5173
+
+# 4. Login with:
+#   Email:    admin@medequipai.com
+#   Password: admin123
+```
+
+---
+
+## 16. Deployment & Infrastructure
+
+### Backend — Vercel Serverless
+
+```bash
+cd backend
+# vercel.json + ./api/index.js already in repo
+vercel              # connect project (first time)
+vercel --prod       # production deploy
+```
+
+**In Vercel Dashboard → Settings → Environment Variables**, set:
+- `MONGO_URI`
+- `JWT_SECRET`
+- `GROQ_API_KEY`
+
+**In MongoDB Atlas → Network Access**, add **`0.0.0.0/0`** (Vercel serverless uses dynamic IPs — individual whitelist not possible).
+
+### Frontend — Vercel
+
+```bash
+cd frontend
+# Optional env if backend URL differs from default:
+#   VITE_API_URL=https://med-equip-ai-backend.vercel.app/api
+vercel --prod
+```
+
+---
+
+## 17. Screenshots Overview
+
+*(Populate with PNGs before final submission. Recommended order:)*
+
+1. **Login Screen** — Clean branded card
+2. **Dashboard** — Stat cards row + risk donut + recent activity
+3. **Equipment List** — Cards or table with risk badges color-coded, CRITICAL first
+4. **Equipment Detail** — Full profile + circular risk gauge + history
+5. **⭐ AI Copilot (main showcase)** — Gradient hero, risk-grouped equipment dropdown, risk gauge, equipment profile, Analyze button, AI Analysis output, chat window with chips
+6. **Maintenance Table** — Status, engineer, overdue red pill
+7. **Breakdowns Table** — Severity, status workflow, root cause
+8. **Mobile viewport** screenshot of Dashboard (proves mobile responsiveness)
+
+---
+
+## 18. Security & Best Practices
+
+| ✅ Practice | Implementation |
+|---|---|
+| Password hashing | bcryptjs cost=12 pre-save hook |
+| JWT auth | 7-day expiry · HS256 · Bearer header |
+| Transport security | All production endpoints HTTPS |
+| RBAC | `protect` + `restrictTo` on every protected route |
+| CORS | Dynamic origin allow-list + credentials mode + explicit headers + OPTIONS 204 |
+| Input validation | Mongoose schema-level (unique, enums, regex, required, lengths) |
+| No stack traces leaked | `errorResponse` envelope + classified handler |
+| No injection | Mongoose parameterized queries everywhere |
+| Secrets hygiene | `.env` gitignored · Vercel env vars in prod |
+| Stale-token UX fix | 401 response interceptor auto-logout + redirect |
+
+---
+
+## 19. Future Scope
+
+1. **🔔 Real-time notifications** — Email/SMS/WebSocket alerts for CRITICAL status changes / overdue
+2. **📱 React Native app** — QR-code scan → equipment profile + quick field updates
+3. **🧠 LLM fine-tuning** — Train on hospital vendor service manuals for better root-cause accuracy
+4. **📈 ML time-to-failure model** — Gradient-boosted classifier on maintenance/breakdown time-series
+5. **👥 Multi-tenant SaaS mode** — Add `organizationId` FK to every collection
+6. **📂 PDF work-order export** — One-click technician PDF from AI analysis
+7. **📊 CSV / Excel bulk import** for legacy equipment spreadsheets
+8. **🪵 Full audit trail** — Every edit, status change, login logged for compliance
+9. **🖼 Vision LLM** — Snap fault photo → AI diagnosis
+
+---
+
+## 20. Conclusion
+
+MedEquipAI successfully transforms hospital equipment management from a **reactive, spreadsheet-based process** into a **proactive, AI-assisted, risk-prioritized workflow**.
+
+With its **5-factor risk scoring engine** and **LLM-powered Copilot**, the platform gives administrators one-click answers to the most important O.R. / I.C.U. question: *"Which equipment should I maintain this week to keep patients safe?"*
+
+Deployed end-to-end on modern serverless infrastructure (Vercel + MongoDB Atlas + Groq), it scales instantly with zero server management overhead and cost-efficient pay-per-use pricing.
+
+The React 19 + Tailwind CSS v4 frontend is clean, corporate-professional, fully mobile-responsive, and delights users with the AI Copilot experience.
+
+---
+
+*© MedEquipAI — Project Showcase Document*
